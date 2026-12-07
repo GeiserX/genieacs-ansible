@@ -43,16 +43,17 @@ Requires Ansible >= 2.14. The inventory file name must end in `genieacs.yml` or 
 
 Part of the GenieACS family: [genieacs-container](https://github.com/GeiserX/genieacs-container), [genieacs-mcp](https://github.com/GeiserX/genieacs-mcp), [genieacs-ha](https://github.com/GeiserX/genieacs-ha), [genieacs-services](https://github.com/GeiserX/genieacs-services), [genieacs-sim-container](https://github.com/GeiserX/genieacs-sim-container). The full list is in [genieacs-container's related projects](https://github.com/GeiserX/genieacs-container/blob/main/docs/related.md).
 
-## Support this project
+## Useful tools & discounts
 
-Some links below are referral links — using them supports this project at no extra cost to you.
+If you are deploying GenieACS, these tools and discounts pair well with this collection:
 
-- [Seeed Studio](https://www.seeedstudio.com/?ref=z9chjIn): mini PCs and single-board computers to run GenieACS in a homelab. Its referral promotions vary and are not always on.
-- [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): up to 20% off your first 12+ month plan, for a Linux VPS to deploy GenieACS onto with this collection.
-- More offers: [geiserx.github.io/referrals](https://geiserx.github.io/referrals/).
-- [CashPilot](https://github.com/GeiserX/CashPilot) runs passive-income apps on hardware you already have. What it earns depends on your country, ISP and hardware.
+- **[Seeed Studio](https://www.seeedstudio.com/?ref=z9chjIn)** — mini PCs and single-board computers to run GenieACS in a homelab.
+- **[Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB)** — a Linux VPS to deploy GenieACS onto with this collection; **up to 20% off** your first 12+ month plan (code `ZETQINFOOMAB`).
+- **[Better Stack](https://betterstack.com/?ref=b-kcns)** — uptime monitoring and alerts for the GenieACS UI, CWMP and NBI endpoints.
+- **[CashPilot](https://github.com/GeiserX/CashPilot)** — another project by the same author: a self-hosted dashboard that puts idle homelab hardware to work.
+- More tools and discounts across GeiserX projects: **[geiserx.github.io/referrals](https://geiserx.github.io/referrals/)**.
 
-A star on GitHub helps other people find the project. You can also back the work on [GitHub Sponsors](https://github.com/sponsors/geiserx) or [Buy Me a Coffee](https://www.buymeacoffee.com/geiser).
+<sub>Some links above may be affiliate links — if you use them, the author may earn a small commission at no extra cost to you, which helps keep this project maintained. Direct support: [GitHub Sponsors](https://github.com/sponsors/geiserx) · [Buy Me a Coffee](https://www.buymeacoffee.com/geiser).</sub>
 
 ## License
 
