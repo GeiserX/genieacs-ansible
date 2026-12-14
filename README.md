@@ -66,4 +66,8 @@ If you are deploying GenieACS, these tools and discounts pair well with this col
 
 ## License
 
-[GPL-3.0-or-later](https://github.com/GeiserX/genieacs-ansible/blob/main/LICENSE)
+Open-source use is licensed under [GPL-3.0-or-later](https://github.com/GeiserX/genieacs-ansible/blob/main/LICENSE).
+
+**Commercial Licensing:** Want to embed or bundle this collection inside a closed-source or
+proprietary product without GPL-3.0 copyleft obligations? Commercial licenses are available —
+contact [acsdesk@protonmail.com](mailto:acsdesk@protonmail.com).
