@@ -1,38 +1,49 @@
 # CLAUDE.md — genieacs-ansible
 
 ## Overview
-Ansible Galaxy collection for managing GenieACS TR-069 ACS instances. Provides a dynamic inventory plugin that discovers CPE devices, plus modules for device tasks, presets, and provisions.
+Ansible Galaxy collection for managing GenieACS TR-069 ACS instances as code. A dynamic inventory plugin turns CPE devices into hosts, and eight modules manage presets, provisions, virtual parameters, files, tags, tasks and faults, and read devices.
 
 ## Tech Stack
-- Python 3.10+
-- Ansible (>= 2.14)
-- No external Python dependencies (uses stdlib `urllib` only)
-- GitHub Actions CI
+- Python 3.10+, ansible-core >= 2.16 (`meta/runtime.yml`)
+- No external Python dependencies (HTTP through `ansible.module_utils.urls.open_url`)
+- pytest for tests, GitHub Actions CI
 - Published on Ansible Galaxy as `geiserx.genieacs`
 
 ## Development
 ```bash
-# Build collection
-ansible-galaxy collection build
-ansible-galaxy collection install geiserx-genieacs-*.tar.gz
+# Unit and integration tests (integration builds the tarball and runs ansible-playbook/ansible-inventory
+# against tests/mock_nbi.py). Needs ansible-core, pytest and pyyaml in the same Python.
+python -m pytest -q tests
 
-# Test inventory
-ansible-inventory -i genieacs.yml --graph
+# Lint and sanity, as CI runs them
+flake8 plugins/ tests/ --max-line-length 120 --ignore E501,W503,E402
+ansible-galaxy collection build --force && ansible-galaxy collection install --force geiserx-genieacs-*.tar.gz
+cp -r tests ~/.ansible/collections/ansible_collections/geiserx/genieacs/
+(cd ~/.ansible/collections/ansible_collections/geiserx/genieacs && ansible-test sanity --python 3.12 --requirements)
+
+# A mock NBI to try things by hand
+python tests/mock_nbi.py --port 7557
 ```
 
+Run sanity on the installed collection, not the checkout: the `.beads/hooks` shell scripts fail the `shebang` test and never ship.
+
 ## Architecture
-- `plugins/inventory/genieacs.py` — Dynamic inventory plugin (groups CPEs by manufacturer, model, firmware, tags)
-- `plugins/modules/genieacs_task.py` — Create device tasks (reboot, firmware push, get/set parameters)
-- `plugins/modules/genieacs_preset.py` — CRUD for presets
-- `plugins/modules/genieacs_provision.py` — CRUD for provision scripts
-- `plugins/module_utils/genieacs_client.py` — Shared HTTP client for GenieACS NBI API (all API calls go through here)
-- `galaxy.yml` — Ansible Galaxy manifest (version, build config)
-- `meta/runtime.yml` — Ansible version requirements
+- `plugins/module_utils/genieacs_client.py` — the only place that talks HTTP to the NBI. Error classes, retries, paging, URL escaping, TLS options.
+- `plugins/module_utils/genieacs_common.py` — shared connection argument spec, client construction, query parsing, and `device_summary()` (used by the inventory and `genieacs_device_info`).
+- `plugins/module_utils/genieacs_script.py` — the whole logic of `genieacs_provision` and `genieacs_virtual_parameter` (same resource shape).
+- `plugins/doc_fragments/genieacs.py` — docs of the connection options, shared by every module.
+- `plugins/inventory/genieacs.py` — dynamic inventory (Constructable, Cacheable).
+- `plugins/modules/genieacs_{preset,provision,virtual_parameter,file,tag,task,fault,device_info}.py` — modules.
+- `meta/runtime.yml` — `requires_ansible` and the `genieacs` action group (every module must be listed; a test checks it).
+- `tests/mock_nbi.py` — in-memory NBI that answers like GenieACS 1.2.16. `tests/unit/` (client over real HTTP, pure logic, repo guards), `tests/integration/` (built tarball through the real CLIs).
+- `galaxy.yml` — Galaxy manifest. `build_ignore` keeps tests, docs and repo tooling out of the tarball.
 
 ## Key Rules
 - Never hardcode ACS credentials; use inventory file variables or Ansible vault
 - Inventory files must end in `genieacs.yml` or `genieacs.yaml` for plugin recognition
 - No external Python packages required beyond Ansible itself
+- Modules and `module_utils` import only the stdlib, `ansible.module_utils.*` and this collection's `module_utils` (a test enforces it), so they stay dual-licensable
+- A new module uses `genieacs_argument_spec()`, the `geiserx.genieacs.genieacs` doc fragment, supports check mode, supports diff when it manages a stored object, and is added to the action group, `README.md` and `docs/usage.md` (tests enforce the last three)
 - Part of the broader GenieACS ecosystem (container, MCP, HA, sim)
 - Follow [Conventional Commits](https://conventionalcommits.org) format
 
@@ -57,20 +68,27 @@ ansible-inventory -i genieacs.yml --graph
 
 ## Code Style
 - **Python:** Follow PEP 8, type hints where practical, `from __future__ import annotations`
-- **Modules:** Include `DOCUMENTATION`, `EXAMPLES`, `RETURN` docstrings in Ansible format
+- **Modules:** Include `DOCUMENTATION`, `EXAMPLES`, `RETURN` docstrings in Ansible format. Quote any doc line that contains `: ` — a doc block that is not valid YAML makes `ansible-inventory` return an empty inventory with exit code 0 (a test parses every block)
 - **Client:** All API calls go through `plugins/module_utils/genieacs_client.py`
-- **Error handling:** Raise `GenieACSError` in the client, catch in modules and call `module.fail_json()`
+- **Error handling:** The client raises `GenieACSError` subclasses; modules call `fail(module, exc)` from `genieacs_common`, which adds the HTTP `status`
 - **Commit messages:** `type: description` format (e.g., `feat: add virtual_parameter module`)
 
 ## Learned Patterns
-- **GenieACS NBI has no pagination token** — use `limit` parameter for large device lists
-- **Provisions and virtual parameters are PUT as plain text** (not JSON) — content type matters
-- **Presets use `_id` as the name** — they don't have a separate ID field
-- **The inventory plugin must sanitize device IDs** — TR-069 IDs contain characters invalid for Ansible hostnames
+Checked against a real GenieACS 1.2.16.9 with genieacs-sim on 2026-12-14:
+- **Device documents have no `summary` field.** Identity is in `_deviceId` (`_Manufacturer`, `_OUI`, `_ProductClass`, `_SerialNumber`), times in `_lastInform` and `_registered`, the rest in `InternetGatewayDevice.*` (TR-098) or `Device.*` (TR-181) as `{_value, _type, _timestamp}`.
+- **The NBI pages with `skip`, `limit` and `sort`** (no cursor). Sort by `_id` so `skip` stays stable. Every collection accepts `query` (JSON) and `projection` (comma list).
+- **Tasks:** `POST /devices/<id>/tasks?timeout=<ms>&connection_request` answers 200 when the device ran it, 202 when queued, 404 `No such device`.
+- **Provisions and virtual parameters are PUT as plain text**; a JavaScript syntax error answers 400 with the `SyntaxError`.
+- **Presets use `_id` as the name.** PUT replaces the whole document. `DELETE` of a missing preset answers 200.
+- **Files** are PUT with `fileType`, `oui`, `productClass`, `version` headers; GET returns `length` and `metadata` but no checksum.
+- **Tags:** `POST`/`DELETE /devices/<id>/tags/<tag>` are idempotent (200 either way).
+- **ansible-core 2.19+ does not template strings set by an inventory plugin**, so never set a `{{ ... }}` host or group variable from the plugin.
+- **The inventory plugin must sanitize device IDs** — TR-069 IDs contain characters invalid for Ansible hostnames.
 
 ## Security
 - Use environment variables (`ACS_URL`, `ACS_USER`, `ACS_PASS`) or Ansible Vault for credentials
-- The `acs_password` parameter uses `no_log: true` to prevent exposure in logs
+- `acs_password` is `no_log: true` in the shared argument spec; error messages strip `user:pass@` from URLs
+- `validate_certs` defaults to true; `ca_path` takes a private CA
 
 *Generated by [LynxPrompt](https://lynxprompt.geiser.cloud) CLI*
 

@@ -33,7 +33,7 @@ Only the latest version receives security updates. We recommend always running t
 1. **Never commit secrets** - Use Ansible Vault for sensitive variables
 2. **Use strong passwords** - For all GenieACS and database credentials
 3. **Restrict network access** - Limit GenieACS ports to trusted networks
-4. **Keep updated** - Run the latest version of both this role and GenieACS
+4. **Keep updated** - Run the latest version of both this collection and GenieACS
 5. **Review variables** - Audit all configuration variables before deployment
 
 ## Contact

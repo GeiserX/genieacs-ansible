@@ -3,24 +3,7 @@
 # Copyright: (c) 2026, Sergio Fernandez (@GeiserX)
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Dynamic inventory plugin for GenieACS.
-
-Pulls devices from a GenieACS NBI endpoint and groups them
-by manufacturer, model, firmware version, and tags.
-
-Example inventory file (genieacs.yml):
-    plugin: geiserx.genieacs.genieacs
-    acs_url: http://genieacs:7557
-    # acs_username: admin
-    # acs_password: admin
-    # device_query: '{"_tags":"managed"}'
-    # limit: 500
-    # groups_from:
-    #   - manufacturer
-    #   - model
-    #   - firmware
-    #   - tags
-"""
+"""Dynamic inventory plugin for GenieACS."""
 
 from __future__ import annotations
 
@@ -28,14 +11,25 @@ DOCUMENTATION = r"""
 name: genieacs
 short_description: GenieACS dynamic inventory plugin
 description:
-  - Pulls CPE devices from a GenieACS NBI API and creates inventory hosts
-    grouped by manufacturer, model, firmware version, and tags.
+  - Reads CPE devices from the GenieACS NBI API and adds each one as an inventory host.
+  - Groups hosts by manufacturer, model, firmware and tags, and supports C(compose),
+    C(groups) and C(keyed_groups) like the C(constructed) plugin.
+  - The inventory file name must end in C(genieacs.yml) or C(genieacs.yaml).
+  - CPEs are managed through the ACS, not over SSH. By default every host gets
+    C(ansible_connection=local), so modules run on the controller and reach GenieACS from there.
 author:
   - Sergio Fernandez (@GeiserX)
 version_added: "0.1.0"
+extends_documentation_fragment:
+  - constructed
+  - inventory_cache
 options:
+  plugin:
+    description: Always C(geiserx.genieacs.genieacs).
+    required: true
+    choices: [geiserx.genieacs.genieacs]
   acs_url:
-    description: GenieACS NBI API URL (e.g. http://genieacs:7557).
+    description: GenieACS NBI API URL, for example C(http://genieacs:7557).
     required: true
     type: str
     env:
@@ -52,87 +46,133 @@ options:
     default: ""
     env:
       - name: ACS_PASS
+  validate_certs:
+    description: Verify the NBI's TLS certificate when O(acs_url) uses C(https).
+    type: bool
+    default: true
+    env:
+      - name: ACS_VALIDATE_CERTS
+  ca_path:
+    description: Path to a PEM CA bundle that signed the NBI's certificate.
+    type: path
+    env:
+      - name: ACS_CA_PATH
   device_query:
-    description: >-
-      MongoDB-style JSON query to filter devices.
-      Example: '{"_tags":"managed"}' to only include tagged devices.
-    type: str
+    description:
+      - MongoDB-style query to filter devices, as a JSON string or a mapping.
+      - 'Example V({"_tags": "managed"}) to only include tagged devices.'
+    type: raw
     default: ""
   limit:
-    description: Maximum number of devices to fetch (0 = unlimited).
+    description: Maximum number of devices to fetch. V(0) means no limit.
     type: int
     default: 0
+  page_size:
+    description: How many devices to fetch per NBI request.
+    type: int
+    default: 1000
   groups_from:
-    description: >-
-      List of grouping strategies. Supported values -
-      manufacturer, model, firmware, tags.
+    description: Which built-in groups to create.
     type: list
     elements: str
-    default:
-      - manufacturer
-      - model
-      - firmware
-      - tags
+    choices: [manufacturer, model, firmware, tags]
+    default: [manufacturer, model, firmware, tags]
+  parameters:
+    description:
+      - Extra parameter paths to read for each device, for example C(InternetGatewayDevice.DeviceInfo.UpTime).
+      - Their values appear in the C(genieacs_parameters) host variable, keyed by path, for use in
+        C(compose), C(groups) and C(keyed_groups).
+    type: list
+    elements: str
+    default: []
+  connection_local:
+    description:
+      - Set C(ansible_connection=local) and C(ansible_python_interpreter=auto_silent) on the C(genieacs)
+        group, so playbooks that target devices run the modules on the controller, which then talks to the NBI.
+      - Set to V(false) if you really connect to your CPEs over SSH.
+    type: bool
+    default: true
   timeout:
     description: HTTP request timeout in seconds.
     type: int
     default: 30
+  retries:
+    description: Retries when the NBI is unreachable or answers 429, 502, 503 or 504.
+    type: int
+    default: 2
 """
 
 EXAMPLES = r"""
-# Minimal — fetch all devices
+# Minimal: every device
 plugin: geiserx.genieacs.genieacs
 acs_url: http://genieacs:7557
 
-# With auth and filtering
+# Only managed devices, with an extra parameter and custom groups
 plugin: geiserx.genieacs.genieacs
-acs_url: http://genieacs:7557
-acs_username: admin
-acs_password: secret
-device_query: '{"_tags":"managed"}'
-limit: 1000
-groups_from:
-  - manufacturer
-  - model
-  - tags
+acs_url: https://acs.example.net:7557
+acs_username: ansible
+device_query: {"_tags": "managed"}
+parameters:
+  - InternetGatewayDevice.DeviceInfo.UpTime
+groups_from: [manufacturer, model, tags]
+keyed_groups:
+  - key: genieacs_oui
+    prefix: oui
+groups:
+  stale: genieacs_last_inform < '2026-12-01'
+compose:
+  uptime: genieacs_parameters['InternetGatewayDevice.DeviceInfo.UpTime']
+cache: true
+cache_plugin: ansible.builtin.jsonfile
+cache_connection: ~/.cache/genieacs-inventory
+cache_timeout: 300
 """
 
+import hashlib
 import re
 
 from ansible.errors import AnsibleParserError
-from ansible.plugins.inventory import BaseInventoryPlugin
+from ansible.plugins.inventory import BaseInventoryPlugin, Cacheable, Constructable
 from ansible.utils.display import Display
+
+from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_client import GenieACSError
+from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_common import (
+    SUMMARY_PROJECTION,
+    client_from_params,
+    device_summary,
+    param_value,
+    parse_query,
+)
 
 display = Display()
 
-try:
-    from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_client import (
-        GenieACSClient,
-        GenieACSError,
-    )
-except ImportError:
-    from ..module_utils.genieacs_client import GenieACSClient, GenieACSError
+# Host variable name -> device_summary() key. Order is the order they are set.
+HOST_VARS = (
+    ("genieacs_id", "id"),
+    ("genieacs_manufacturer", "manufacturer"),
+    ("genieacs_oui", "oui"),
+    ("genieacs_product_class", "product_class"),
+    ("genieacs_model", "model"),
+    ("genieacs_serial", "serial"),
+    ("genieacs_firmware", "firmware"),
+    ("genieacs_hardware", "hardware"),
+    ("genieacs_last_inform", "last_inform"),
+    ("genieacs_registered", "registered"),
+    ("genieacs_connection_request_url", "connection_request_url"),
+    ("genieacs_ip", "ip"),
+    ("genieacs_tags", "tags"),
+    ("genieacs_parameters", "parameters"),
+)
+
+GROUP_FIELDS = (("manufacturer", "manufacturer"), ("model", "model"), ("firmware", "firmware"))
 
 
-def _safe_group(name: str) -> str:
-    """Sanitize a string into a valid Ansible group name."""
+def _safe_group(name) -> str:
+    """Sanitize a string into a valid Ansible host or group name."""
     return re.sub(r"[^A-Za-z0-9_]", "_", str(name)).strip("_").lower()
 
 
-def _deep_get(obj: dict, *keys: str, default=""):
-    """Walk nested dicts/lists to extract a TR-069 parameter value."""
-    cur = obj
-    for k in keys:
-        if isinstance(cur, dict):
-            cur = cur.get(k, {})
-        else:
-            return default
-    if isinstance(cur, dict):
-        return cur.get("_value", cur.get("value", default))
-    return cur if cur else default
-
-
-class InventoryModule(BaseInventoryPlugin):
+class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
     NAME = "geiserx.genieacs.genieacs"
 
     def verify_file(self, path: str) -> bool:
@@ -140,84 +180,103 @@ class InventoryModule(BaseInventoryPlugin):
             return path.endswith(("genieacs.yml", "genieacs.yaml"))
         return False
 
+    def _fetch(self) -> list[dict]:
+        try:
+            query = parse_query(self.get_option("device_query"), "device_query")
+        except ValueError as exc:
+            raise AnsibleParserError(str(exc)) from None
+        params = {k: self.get_option(k) for k in (
+            "acs_url", "acs_username", "acs_password", "validate_certs", "ca_path", "timeout", "retries")}
+        if not params["acs_url"]:
+            raise AnsibleParserError("acs_url is required: set it in the inventory file or the ACS_URL environment variable")
+        extra = self.get_option("parameters") or []
+        projection = SUMMARY_PROJECTION + [p for p in extra if p not in SUMMARY_PROJECTION]
+        try:
+            client = client_from_params(params)
+            raw = client.list_devices(query, projection=projection, limit=self.get_option("limit"),
+                                      page_size=self.get_option("page_size"))
+        except GenieACSError as exc:
+            raise AnsibleParserError(f"Failed to fetch devices from GenieACS: {exc}") from None
+        devices = []
+        for doc in raw:
+            item = device_summary(doc)
+            item["parameters"] = {p: param_value(doc, p) for p in extra}
+            devices.append(item)
+        return devices
+
     def parse(self, inventory, loader, path, cache=True):
         super().parse(inventory, loader, path, cache)
         self._read_config_data(path)
 
-        acs_url = self.get_option("acs_url")
-        username = self.get_option("acs_username")
-        password = self.get_option("acs_password")
-        device_query = self.get_option("device_query")
-        limit = self.get_option("limit")
+        cache_key = self.get_cache_key(path)
+        use_cache = self.get_option("cache") and cache
+        update_cache = self.get_option("cache") and not cache
+        devices = None
+        if use_cache:
+            try:
+                devices = self._cache[cache_key]
+            except KeyError:
+                update_cache = True
+        if devices is None:
+            devices = self._fetch()
+        if update_cache:
+            self._cache[cache_key] = devices
+
+        self._populate(devices)
+
+    def _populate(self, devices: list[dict]) -> None:
         groups_from = self.get_option("groups_from")
-        timeout = self.get_option("timeout")
-
-        client = GenieACSClient(acs_url, username, password, timeout=timeout)
-
-        try:
-            devices = client.list_devices(query=device_query, limit=limit)
-        except GenieACSError as exc:
-            raise AnsibleParserError(f"Failed to fetch devices from GenieACS: {exc}") from exc
-
+        strict = self.get_option("strict")
         self.inventory.add_group("genieacs")
-        seen_hostnames: dict[str, str] = {}
+        if self.get_option("connection_local"):
+            self.inventory.set_variable("genieacs", "ansible_connection", "local")
+            # Discover the controller's Python once per host without a warning per CPE.
+            self.inventory.set_variable("genieacs", "ansible_python_interpreter", "auto_silent")
 
+        seen: dict[str, str] = {}
         for dev in devices:
-            device_id = dev.get("_id", "")
+            device_id = dev.get("id")
             if not device_id:
                 continue
-
             hostname = _safe_group(device_id)
-            if hostname in seen_hostnames:
-                display.warning(
-                    f"GenieACS device ID '{device_id}' sanitizes to hostname '{hostname}' "
-                    f"which collides with device '{seen_hostnames[hostname]}'. "
-                    f"Skipping duplicate."
-                )
+            if not hostname:
+                display.warning(f"GenieACS device ID '{device_id}' has no usable characters for a hostname. Skipping it.")
                 continue
-            seen_hostnames[hostname] = device_id
+            if hostname in seen:
+                other = seen[hostname]
+                digest = hashlib.sha1(device_id.encode("utf-8")).hexdigest()
+                size = 8
+                while f"{hostname}_{digest[:size]}" in seen and size < len(digest):
+                    size += 4
+                hostname = f"{hostname}_{digest[:size]}"
+                display.warning(
+                    f"GenieACS device ID '{device_id}' sanitizes to the same hostname as '{other}'. "
+                    f"Using '{hostname}' for it."
+                )
+            seen[hostname] = device_id
             self.inventory.add_host(hostname, group="genieacs")
 
-            # Extract common TR-069 summary fields
-            manufacturer = _deep_get(dev, "summary", "manufacturer")
-            model = _deep_get(dev, "summary", "productClass") or _deep_get(dev, "summary", "modelName")
-            serial = _deep_get(dev, "summary", "serialNumber")
-            firmware = _deep_get(dev, "summary", "softwareVersion")
-            hardware = _deep_get(dev, "summary", "hardwareVersion")
-            last_inform = _deep_get(dev, "summary", "lastInform")
-            ip = _deep_get(dev, "summary", "ip")
-            tags = dev.get("_tags", [])
+            hostvars = {var: dev.get(key) for var, key in HOST_VARS}
+            for var, value in hostvars.items():
+                self.inventory.set_variable(hostname, var, "" if value is None else value)
+            if dev.get("ip"):
+                self.inventory.set_variable(hostname, "ansible_host", dev["ip"])
 
-            # Set host variables
-            self.inventory.set_variable(hostname, "genieacs_id", device_id)
-            self.inventory.set_variable(hostname, "genieacs_manufacturer", manufacturer)
-            self.inventory.set_variable(hostname, "genieacs_model", model)
-            self.inventory.set_variable(hostname, "genieacs_serial", serial)
-            self.inventory.set_variable(hostname, "genieacs_firmware", firmware)
-            self.inventory.set_variable(hostname, "genieacs_hardware", hardware)
-            self.inventory.set_variable(hostname, "genieacs_last_inform", last_inform)
-            self.inventory.set_variable(hostname, "genieacs_tags", tags)
-            if ip:
-                self.inventory.set_variable(hostname, "ansible_host", ip)
+            for kind, key in GROUP_FIELDS:
+                if kind in groups_from:
+                    self._add_to(kind, dev.get(key), hostname)
+            if "tags" in groups_from:
+                for tag in dev.get("tags") or []:
+                    self._add_to("tag", tag, hostname)
 
-            # Dynamic grouping
-            if "manufacturer" in groups_from and manufacturer:
-                grp = f"manufacturer_{_safe_group(manufacturer)}"
-                self.inventory.add_group(grp)
-                self.inventory.add_child(grp, hostname)
+            self._set_composite_vars(self.get_option("compose"), hostvars, hostname, strict=strict)
+            self._add_host_to_composed_groups(self.get_option("groups"), hostvars, hostname, strict=strict)
+            self._add_host_to_keyed_groups(self.get_option("keyed_groups"), hostvars, hostname, strict=strict)
 
-            if "model" in groups_from and model:
-                grp = f"model_{_safe_group(model)}"
-                self.inventory.add_group(grp)
-                self.inventory.add_child(grp, hostname)
-
-            if "firmware" in groups_from and firmware:
-                grp = f"firmware_{_safe_group(firmware)}"
-                self.inventory.add_group(grp)
-                self.inventory.add_child(grp, hostname)
-
-            if "tags" in groups_from and tags:
-                for tag in tags:
-                    grp = f"tag_{_safe_group(tag)}"
-                    self.inventory.add_group(grp)
-                    self.inventory.add_child(grp, hostname)
+    def _add_to(self, prefix: str, value, hostname: str) -> None:
+        suffix = _safe_group(value) if value else ""
+        if not suffix:
+            return
+        group = f"{prefix}_{suffix}"
+        self.inventory.add_group(group)
+        self.inventory.add_child(group, hostname)

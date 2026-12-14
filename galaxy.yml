@@ -1,10 +1,10 @@
 namespace: geiserx
 name: genieacs
-version: 0.1.1
+version: 1.0.0
 readme: README.md
 authors:
   - Sergio Fernandez <acsdesk@protonmail.com>
-description: Ansible collection for GenieACS TR-069 ACS — dynamic inventory plugin and device management modules
+description: Manage GenieACS TR-069 ACS as code - dynamic CPE inventory, presets, provisions, virtual parameters, files, tags, tasks and faults, with check mode and diff
 license_file: LICENSE
 tags:
   - genieacs
@@ -16,6 +16,8 @@ tags:
   - isp
   - inventory
   - infrastructure
+  - tr181
+  - ftth
 repository: https://github.com/GeiserX/genieacs-ansible
 homepage: https://github.com/GeiserX/genieacs-ansible
 documentation: https://github.com/GeiserX/genieacs-ansible/blob/main/docs/getting-started.md

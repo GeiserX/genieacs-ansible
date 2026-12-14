@@ -1,0 +1,102 @@
+---
+# Provisions, virtual parameters and presets: create, no-op rerun, update, delete.
+- name: Configuration as code
+  hosts: localhost
+  gather_facts: false
+  module_defaults:
+    group/geiserx.genieacs.genieacs:
+      acs_url: "{{ lookup('env', 'ACS_URL') }}"
+  tasks:
+    - name: Create a provision
+      geiserx.genieacs.genieacs_provision:
+        name: set_inform
+        script: 'declare("InternetGatewayDevice.ManagementServer.PeriodicInformInterval", {value: 1}, {value: [args[0], "xsd:unsignedInt"]});'
+      register: prov1
+
+    - name: Same provision again
+      geiserx.genieacs.genieacs_provision:
+        name: set_inform
+        script: 'declare("InternetGatewayDevice.ManagementServer.PeriodicInformInterval", {value: 1}, {value: [args[0], "xsd:unsignedInt"]});'
+      register: prov2
+
+    - name: Provision with a syntax error
+      geiserx.genieacs.genieacs_provision:
+        name: broken
+        script: "SYNTAX_ERROR here"
+      register: prov_bad
+      ignore_errors: true
+
+    - name: Create a virtual parameter from a file
+      geiserx.genieacs.genieacs_virtual_parameter:
+        name: wan_ip
+        script_file: "{{ playbook_dir }}/files/wan_ip.js"
+      register: vp1
+
+    - name: Same virtual parameter again
+      geiserx.genieacs.genieacs_virtual_parameter:
+        name: wan_ip
+        script_file: "{{ playbook_dir }}/files/wan_ip.js"
+      register: vp2
+
+    - name: Create a preset with a dict precondition
+      geiserx.genieacs.genieacs_preset:
+        name: inform
+        precondition: {"_tags": "managed"}
+        events: {"2 PERIODIC": true}
+        provisions:
+          - ["set_inform", "300"]
+      register: preset1
+
+    - name: Same preset, precondition spelled as a JSON string
+      geiserx.genieacs.genieacs_preset:
+        name: inform
+        precondition: '{ "_tags" : "managed" }'
+        events: {"2 PERIODIC": true}
+        provisions:
+          - ["set_inform", "300"]
+      register: preset2
+
+    - name: Change the preset argument
+      geiserx.genieacs.genieacs_preset:
+        name: inform
+        precondition: {"_tags": "managed"}
+        events: {"2 PERIODIC": true}
+        provisions:
+          - ["set_inform", "600"]
+      register: preset3
+
+    - name: Delete everything
+      geiserx.genieacs.genieacs_preset:
+        name: inform
+        state: absent
+      register: preset_del
+
+    - name: Delete the preset again
+      geiserx.genieacs.genieacs_preset:
+        name: inform
+        state: absent
+      register: preset_del2
+
+    - name: Delete the provision and the virtual parameter
+      geiserx.genieacs.genieacs_provision:
+        name: set_inform
+        state: absent
+      register: prov_del
+
+    - name: Check the results
+      ansible.builtin.assert:
+        that:
+          - prov1 is changed
+          - prov2 is not changed
+          - prov_bad is failed
+          - "'SyntaxError' in prov_bad.msg"
+          - prov_bad.status == 400
+          - vp1 is changed
+          - vp2 is not changed
+          - preset1 is changed
+          - preset2 is not changed
+          - preset3 is changed
+          - preset3.preset.configurations[0].args == ["600"]
+          - preset_del is changed
+          - preset_del2 is not changed
+          - prov_del is changed

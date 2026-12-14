@@ -1,0 +1,155 @@
+---
+# Device-side modules: info, tags, tasks, files and faults.
+- name: Device operations
+  hosts: localhost
+  gather_facts: false
+  module_defaults:
+    group/geiserx.genieacs.genieacs:
+      acs_url: "{{ lookup('env', 'ACS_URL') }}"
+  vars:
+    dev: "202BC1-BM632w-000100"
+    odd: "A1B2C3-Archer VR600-SN/7 x"
+  tasks:
+    - name: Read managed devices with an extra parameter
+      geiserx.genieacs.genieacs_device_info:
+        query: {"_tags": "managed"}
+        parameters: [InternetGatewayDevice.DeviceInfo.UpTime]
+      register: info
+
+    - name: Tag a device whose ID has a slash and spaces
+      geiserx.genieacs.genieacs_tag:
+        device_id: "{{ odd }}"
+        tags: [rollout-1]
+      register: tag1
+
+    - name: Tag it again
+      geiserx.genieacs.genieacs_tag:
+        device_id: "{{ odd }}"
+        tags: [rollout-1]
+      register: tag2
+
+    - name: Keep only rollout-1
+      geiserx.genieacs.genieacs_tag:
+        device_id: "{{ odd }}"
+        tags: [rollout-1]
+        purge: true
+      register: tag3
+
+    - name: Tag an unknown device
+      geiserx.genieacs.genieacs_tag:
+        device_id: nope
+        tags: [x]
+      register: tag_missing
+      ignore_errors: true
+
+    - name: Reboot an online device
+      geiserx.genieacs.genieacs_task:
+        device_id: "{{ dev }}"
+        task_name: reboot
+      register: task1
+
+    - name: Queue a refresh on an offline device
+      geiserx.genieacs.genieacs_task:
+        device_id: 202BC1-BM632w-000101
+        task_name: refreshObject
+        object_name: InternetGatewayDevice.DeviceInfo.
+      register: task2
+
+    - name: Queue a firmware download for the offline device, twice
+      geiserx.genieacs.genieacs_task:
+        device_id: 202BC1-BM632w-000101
+        task_name: download
+        file_id: fw-x.bin
+        skip_if_queued: true
+      register: dl
+      loop: [1, 2]
+
+    - name: A different file is a different task
+      geiserx.genieacs.genieacs_task:
+        device_id: 202BC1-BM632w-000101
+        task_name: download
+        file_id: fw-y.bin
+        skip_if_queued: true
+      register: dl_other
+
+    - name: setParameterValues without values
+      geiserx.genieacs.genieacs_task:
+        device_id: "{{ dev }}"
+        task_name: setParameterValues
+      register: task_bad
+      ignore_errors: true
+
+    - name: Task on an unknown device
+      geiserx.genieacs.genieacs_task:
+        device_id: nope
+        task_name: reboot
+      register: task_missing
+      ignore_errors: true
+
+    - name: Upload firmware
+      geiserx.genieacs.genieacs_file:
+        name: fw-2.0.bin
+        src: "{{ playbook_dir }}/files/wan_ip.js"
+        oui: 202BC1
+        version: "2.0"
+      register: file1
+
+    - name: Upload it again
+      geiserx.genieacs.genieacs_file:
+        name: fw-2.0.bin
+        src: "{{ playbook_dir }}/files/wan_ip.js"
+        oui: 202BC1
+        version: "2.0"
+      register: file2
+
+    - name: Delete it
+      geiserx.genieacs.genieacs_file:
+        name: fw-2.0.bin
+        state: absent
+      register: file3
+
+    - name: List one device's faults
+      geiserx.genieacs.genieacs_fault:
+        device_id: 202BC1-BM632w-000101
+      check_mode: true
+      register: faults_list
+
+    - name: Clear the faults on the task channel
+      geiserx.genieacs.genieacs_fault:
+        channel: task
+      register: faults_clear
+
+    - name: Clear them again
+      geiserx.genieacs.genieacs_fault:
+        channel: task
+      register: faults_clear2
+
+    - name: Fault module with no filter
+      geiserx.genieacs.genieacs_fault: {}
+      register: faults_nofilter
+      ignore_errors: true
+
+    - name: Check the results
+      ansible.builtin.assert:
+        that:
+          - info.devices | length == 2
+          - info.devices[0].manufacturer == "Huawei Technologies Co., Ltd."
+          - info.devices[0].parameters["InternetGatewayDevice.DeviceInfo.UpTime"] == 3600
+          - info.devices[1].firmware == "0.9.1 3.3"
+          - tag1 is changed and tag1.added == ["rollout-1"]
+          - tag2 is not changed
+          - tag3 is changed and tag3.tags == ["rollout-1"]
+          - tag3.removed == ["managed", "canary"]
+          - tag_missing is failed and "No such device" in tag_missing.msg
+          - task1 is changed and task1.executed
+          - task2 is changed and not task2.executed
+          - dl.results[0] is changed and dl.results[1] is not changed
+          - dl.results[1].task._id == dl.results[0].task._id
+          - dl_other is changed
+          - task_bad is failed and "parameter_values" in task_bad.msg
+          - task_missing is failed and task_missing.status == 404
+          - file1 is changed and file2 is not changed and file3 is changed
+          - faults_list.faults | length == 2 and faults_list.cleared == 0
+          - faults_clear is changed and faults_clear.cleared == 1
+          - faults_clear2 is not changed
+          - faults_nofilter is failed
