@@ -69,8 +69,12 @@ def redact_url(url: str) -> str:
 
 
 def _segment(value: str) -> str:
-    """Escape one path segment. IDs may hold ``/``, ``?``, ``#``, spaces or ``:``."""
-    return quote(str(value), safe="")
+    """Escape one path segment. IDs may hold ``/``, ``?``, ``#``, spaces or ``:``.
+
+    GenieACS 1.2 routes accept only letters, digits, ``-``, ``_`` and ``%`` in an ID
+    segment, so ``.`` and ``~`` (left alone by ``quote``) are encoded too.
+    """
+    return quote(str(value), safe="").replace(".", "%2E").replace("~", "%7E")
 
 
 class GenieACSClient:

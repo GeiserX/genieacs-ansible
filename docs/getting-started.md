@@ -67,7 +67,7 @@ Output for three simulated Huawei CPEs, one tagged `managed`:
 ```
 
 If the graph is empty, read the warning above it: the plugin says why it could not read the devices. In
-pipelines, make that a hard failure with `unparsed_is_failed`, as shown in
+pipelines, make that a hard failure with `any_unparsed_is_failed`, as shown in
 [Configuration](configuration.md#fail-fast-when-the-inventory-fails).
 
 Each device is a host. Its hostname is the GenieACS device ID in lower case, with every character

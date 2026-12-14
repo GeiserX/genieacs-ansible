@@ -83,6 +83,12 @@ def fail(module, exc: GenieACSError, **kwargs):
     module.fail_json(msg=str(exc), **kwargs)
 
 
+def json_equal(a, b) -> bool:
+    """Compare two JSON values as GenieACS stores them: key order does not matter,
+    but types do (``True`` is not ``1``, which plain ``==`` would accept)."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
 def parse_query(value, option: str = "query") -> dict | None:
     """Accept a MongoDB-style query as a dict or a JSON string. Empty means no filter."""
     if value is None or value == "" or value == {}:

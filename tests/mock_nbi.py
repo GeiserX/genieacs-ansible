@@ -21,6 +21,7 @@ import copy
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import re
 from urllib.parse import parse_qs, unquote, urlsplit
 
 COLLECTIONS = ("devices", "presets", "provisions", "virtual_parameters", "files", "faults", "tasks")
@@ -81,6 +82,9 @@ def _get_path(doc, path):
             return None
         cur = cur[key]
     return cur
+
+
+SEGMENT_RE = re.compile(r"[a-zA-Z0-9\-_%]+")
 
 
 def matches(doc: dict, query: dict) -> bool:
@@ -174,7 +178,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _dispatch(self, method: str):
         st = self.state
         url = urlsplit(self.path)
-        parts = [unquote(p) for p in url.path.strip("/").split("/")]
+        raw_parts = url.path.strip("/").split("/")
+        parts = [unquote(p) for p in raw_parts]
         qs = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         body = self._body()
         with st.lock:
@@ -187,6 +192,10 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._text(404, "Not Found")
             coll = parts[0]
             store = st.data[coll]
+            # GenieACS 1.2.16 routes match ID segments with [a-zA-Z0-9\-_%]+ (files allow more),
+            # so a literal "." or "~" in a preset, script, tag or device ID answers 404.
+            if coll != "files" and any(not SEGMENT_RE.fullmatch(p) for p in raw_parts[1:]):
+                return self._text(404, "Not Found")
 
             if method == "GET" and len(parts) == 1:
                 return self._list(store, qs)

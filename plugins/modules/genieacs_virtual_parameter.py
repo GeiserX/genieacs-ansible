@@ -48,7 +48,11 @@ options:
       - One of O(script) or O(script_file) is required when O(state=present).
     type: str
   script_file:
-    description: Path on the Ansible controller to a file holding the script.
+    description:
+      - Path of a file holding the script, on the host that runs the module.
+      - The file is not copied from the controller. When the file is on the controller, run the task there
+        (C(hosts=localhost), the inventory's local connection, or C(delegate_to=localhost)), or read it with
+        a C(file) lookup into O(script).
     type: path
 seealso:
   - module: geiserx.genieacs.genieacs_provision

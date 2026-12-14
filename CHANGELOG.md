@@ -42,7 +42,8 @@ A major release. The upgrade steps are in [UPGRADING.md](UPGRADING.md#100).
   and 504 or a lost connection, and never retries task creation.
 - Errors name the cause and carry the HTTP status: wrong credentials, an unreachable ACS, a TLS failure,
   an unknown device, or a URL that points at the UI instead of the NBI. Passwords never appear in them.
-- Device IDs, names and tags are escaped in every URL, including `/`, `?`, `#` and spaces.
+- Device IDs, names and tags are escaped in every URL, including `/`, `?`, `#`, spaces, `.` and `~`.
+  GenieACS answers 404 to a literal `.` or `~` in a tag, preset, provision or virtual parameter name.
 - Credentials written inside `acs_url` are used for authentication and removed from the URL, so no error
   message can show them.
 - When two device IDs give the same inventory hostname (for example IDs that differ only by case), the

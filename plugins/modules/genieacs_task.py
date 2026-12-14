@@ -154,7 +154,10 @@ task:
 executed:
   description:
     - V(true) when the device ran the task before O(timeout_ms) ran out.
-    - V(false) when the task is queued and runs at the device's next inform. Always V(false) in check mode.
+    - V(false) when GenieACS did not confirm that the device ran the task. Usually the task is queued and
+      runs at the next inform, but a task that raised a fault stays queued and does not run until the
+      fault is cleared. Check the device's faults with M(geiserx.genieacs.genieacs_fault) in check mode
+      before you choose what to do. Always V(false) in check mode.
   type: bool
   returned: always
 """
@@ -166,6 +169,7 @@ from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_common i
     connect,
     fail,
     genieacs_argument_spec,
+    json_equal,
 )
 
 OBJECT_TASKS = ("addObject", "deleteObject", "refreshObject")
@@ -191,7 +195,7 @@ def build_task(params: dict) -> dict:
 
 def same_task(queued: dict, task: dict) -> bool:
     """A queued task matches when every field we would send has the same value."""
-    return all(queued.get(key) == value for key, value in task.items())
+    return all(key in queued and json_equal(queued[key], value) for key, value in task.items())
 
 
 def main():

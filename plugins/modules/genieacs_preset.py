@@ -14,8 +14,10 @@ short_description: Manage GenieACS presets
 description:
   - Create, update or delete presets on a GenieACS instance through the NBI API.
   - A preset matches devices with a precondition and runs configurations (usually provisions) on them.
-  - The module always manages O(precondition), O(events), O(weight) and the configurations (O(provisions) or O(configurations)). When you leave one unset, its default is written.
-  - O(channel), O(schedule) and fields that the module has no option for are kept as they are in GenieACS when you leave them unset.
+  - The module always manages O(precondition), O(events), O(weight) and the configurations
+    (O(provisions) or O(configurations)). When you leave one unset, its default is written.
+  - O(channel), O(schedule) and fields that the module has no option for are kept as they are in
+    GenieACS when you leave them unset.
 version_added: "0.1.0"
 author:
   - Sergio Fernandez (@GeiserX)
@@ -130,6 +132,7 @@ from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_common i
     connect,
     fail,
     genieacs_argument_spec,
+    json_equal,
 )
 
 
@@ -144,7 +147,7 @@ def _same_precondition(old, new) -> bool:
     if old == new:
         return True
     try:
-        return json.loads(old) == json.loads(new)
+        return json_equal(json.loads(old), json.loads(new))
     except (TypeError, ValueError):
         return False
 
@@ -215,7 +218,7 @@ def main():
         module.exit_json(**result)
 
     after = desired_preset(params, existing)
-    changed = existing is None or after != before
+    changed = existing is None or not json_equal(after, before)
     result = dict(changed=changed, preset=after)
     if module._diff:
         result["diff"] = dict(before=before, after=after)

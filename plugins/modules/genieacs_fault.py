@@ -13,7 +13,11 @@ module: genieacs_fault
 short_description: List and clear GenieACS faults
 description:
   - Find the faults that match a device, a channel or a query, and clear them.
-  - Clearing a fault lets GenieACS retry the presets or tasks that raised it at the next inform.
+  - Clearing a preset fault (channel V(default) or a preset channel) lets GenieACS apply the presets again
+    at the next inform.
+  - "Clearing a task fault (channel C(task_<id>)) also deletes that task in GenieACS: the task does not run
+    again. To retry the task instead, use the Retry action in the GenieACS UI or queue the task again
+    with M(geiserx.genieacs.genieacs_task)."
   - "To list faults without clearing them, run the task with C(check_mode: true). It returns the
     matching faults and changes nothing."
 version_added: "1.0.0"

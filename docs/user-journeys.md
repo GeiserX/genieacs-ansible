@@ -36,8 +36,9 @@ Each was fixed, given a regression test where the test suite can see it, and wal
   blamed the network. The client now unwraps it and names `ca_path`.
 - **F2.** When the inventory fails, ansible-core logs a warning and goes on with zero hosts, exit code 0.
   A play then does nothing and looks green. This is Ansible's default, not the plugin's. The docs now tell
-  you to set `unparsed_is_failed = true` in `ansible.cfg`. With it, the run exits 1 with
-  `No inventory was parsed`.
+  you to set `any_unparsed_is_failed = true` in `ansible.cfg`. With it, the run exits 1 when the
+  GenieACS source fails. `unparsed_is_failed` is not enough: it fails only when every source fails, so
+  with a static inventory next to the GenieACS file the run still exited 0.
 - **F3.** Every CPE printed its own Python interpreter discovery warning. The `genieacs` group now sets
   `ansible_python_interpreter=auto_silent`. ansible-core 2.19 and later does not template strings set by
   an inventory plugin, so a `{{ ... }}` value could not be used.

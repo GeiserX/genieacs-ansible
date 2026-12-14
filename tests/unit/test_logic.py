@@ -12,6 +12,7 @@ import pytest
 from ansible_collections.geiserx.genieacs.plugins.inventory.genieacs import _safe_group
 from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_common import (
     device_summary,
+    json_equal,
     param_value,
     parse_query,
 )
@@ -106,6 +107,15 @@ def test_preset_keeps_unmanaged_fields_and_json_spelling():
     assert p == {k: v for k, v in existing.items() if k != "_id"}
 
 
+def test_preset_change_from_true_to_one_is_a_change():
+    existing = {"_id": "p", "precondition": '{"X": true}', "events": {}, "configurations": [],
+                "weight": 0}
+    p = desired_preset(preset_params(precondition={"X": 1}), existing)
+    assert p["precondition"] == '{"X":1}'
+    assert json_equal({"a": True}, {"a": True}) and not json_equal({"a": True}, {"a": 1})
+    assert json_equal({"a": 1, "b": 2}, {"b": 2, "a": 1})
+
+
 def test_preset_manages_channel_when_set():
     p = desired_preset(preset_params(channel="c2"), {"_id": "p", "channel": "c1"})
     assert p["channel"] == "c2"
@@ -136,6 +146,9 @@ def test_same_task():
     assert same_task({"_id": "1", "device": "d", "name": "download", "file": "fw.bin", "timestamp": "t"}, task)
     assert not same_task({"name": "download", "file": "old.bin"}, task)
     assert not same_task({"name": "download"}, task)
+    spv = {"name": "setParameterValues", "parameterValues": [["X", 1, "xsd:string"]]}
+    assert not same_task({"name": "setParameterValues", "parameterValues": [["X", True, "xsd:string"]]}, spv)
+    assert same_task(dict(spv, _id="1"), spv)
 
 
 def test_tag_plan():

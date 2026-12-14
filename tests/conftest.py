@@ -21,7 +21,8 @@ sys.path.insert(0, os.path.join(REPO, "tests"))
 
 def _collections_root() -> str:
     parent = os.path.dirname(REPO)
-    if os.path.basename(parent) == "geiserx" and os.path.basename(os.path.dirname(parent)) == "ansible_collections":
+    if (os.path.basename(REPO) == "genieacs" and os.path.basename(parent) == "geiserx"
+            and os.path.basename(os.path.dirname(parent)) == "ansible_collections"):
         return os.path.dirname(os.path.dirname(parent))
     root = tempfile.mkdtemp(prefix="genieacs-coll-")
     atexit.register(shutil.rmtree, root, True)

@@ -244,7 +244,11 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
                 continue
             if hostname in seen:
                 other = seen[hostname]
-                hostname = f"{hostname}_{hashlib.sha1(device_id.encode('utf-8')).hexdigest()[:8]}"
+                digest = hashlib.sha1(device_id.encode("utf-8")).hexdigest()
+                size = 8
+                while f"{hostname}_{digest[:size]}" in seen and size < len(digest):
+                    size += 4
+                hostname = f"{hostname}_{digest[:size]}"
                 display.warning(
                     f"GenieACS device ID '{device_id}' sanitizes to the same hostname as '{other}'. "
                     f"Using '{hostname}' for it."

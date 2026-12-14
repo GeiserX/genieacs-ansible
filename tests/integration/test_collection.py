@@ -180,6 +180,22 @@ def test_inventory_keeps_devices_whose_hostnames_collide(installed, nbi, tmp_pat
     assert "202BC1-BM632W-000100" in ids and "202BC1-BM632w-000100" in ids
 
 
+def test_inventory_suffix_never_takes_an_existing_hostname(installed, nbi, tmp_path):
+    # sha1("202BC1-aB-001")[:8] == "9a19a6d4", so its first suffixed name is already the first device's.
+    nbi.data["devices"].clear()
+    for oui, pc, serial in (("202BC1", "AB", "001_9a19a6d4"), ("202BC1", "Ab", "001"), ("202BC1", "aB", "001")):
+        dev = make_device(oui, pc, serial)
+        nbi.data["devices"][dev["_id"]] = dev
+    inv = write_inventory(tmp_path, f"acs_url: {nbi.url}\n")
+    res = run(installed, "ansible-inventory", "-i", inv, "--list")
+    assert res.returncode == 0, res.stderr
+    data = unwrap(json.loads(res.stdout))
+    hosts = data["genieacs"]["hosts"]
+    assert len(hosts) == 3
+    assert sorted(data["_meta"]["hostvars"][h]["genieacs_id"] for h in hosts) == sorted(
+        ["202BC1-AB-001_9a19a6d4", "202BC1-Ab-001", "202BC1-aB-001"])
+
+
 def test_inventory_constructed_features(installed, nbi, tmp_path):
     inv = write_inventory(tmp_path, f"""acs_url: {nbi.url}
 device_query: {{"_tags": "managed"}}

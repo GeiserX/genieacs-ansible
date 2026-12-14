@@ -85,6 +85,17 @@ def test_ids_with_reserved_characters_are_escaped(nbi):
     assert "a/b c?d" not in c.get_device(odd)["_tags"]
 
 
+def test_dots_and_tildes_are_encoded(nbi):
+    # GenieACS 1.2.16 answers 404 to a literal "." or "~" in a tag, script or preset route.
+    c = client(nbi.url)
+    dev = sorted(nbi.data["devices"])[0]
+    c.add_tag(dev, "release.1~rc")
+    assert "release.1~rc" in c.get_device(dev)["_tags"]
+    assert any(p.endswith("/tags/release%2E1%7Erc") for _m, p in nbi.requests)
+    c.put_script("provisions", "v1.2", "log(1);")
+    assert any(p.endswith("/provisions/v1%2E2") for m, p in nbi.requests if m == "PUT")
+
+
 def test_get_device_missing_returns_none(nbi):
     assert client(nbi.url).get_device("nope") is None
 

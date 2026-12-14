@@ -17,7 +17,7 @@ python -m pytest -q tests
 
 # Lint and sanity, as CI runs them
 flake8 plugins/ tests/ --max-line-length 120 --ignore E501,W503,E402
-ansible-galaxy collection build --force && ansible-galaxy collection install geiserx-genieacs-*.tar.gz
+ansible-galaxy collection build --force && ansible-galaxy collection install --force geiserx-genieacs-*.tar.gz
 cp -r tests ~/.ansible/collections/ansible_collections/geiserx/genieacs/
 (cd ~/.ansible/collections/ansible_collections/geiserx/genieacs && ansible-test sanity --python 3.12 --requirements)
 

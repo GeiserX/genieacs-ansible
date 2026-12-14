@@ -68,7 +68,7 @@ rollout that did nothing. Put this in the `ansible.cfg` next to your playbooks:
 ```ini
 [inventory]
 enable_plugins = geiserx.genieacs.genieacs, host_list, yaml, ini
-unparsed_is_failed = true
+any_unparsed_is_failed = true
 ```
 
 With it, a wrong password, a TLS problem or an unreachable ACS stops the run with exit code 1 and the

@@ -12,7 +12,8 @@ Newest version first.
   `genieacs_model`, `genieacs_serial`, `genieacs_firmware`, `genieacs_hardware`, `genieacs_last_inform` and
   `ansible_host` were empty, and only the `genieacs` and `tag_*` groups were built. They are now filled,
   and the `manufacturer_*`, `model_*` and `firmware_*` groups appear. Plays that targeted only
-  `genieacs` or `tag_*` keep the same hosts.
+  `genieacs` or `tag_*` keep the same hosts, with one exception: a device that 0.1 dropped because its
+  hostname collided with another device is now in the inventory (see below).
 - **The inventory sets `ansible_connection=local` and `ansible_python_interpreter=auto_silent` on the `genieacs` group.** A play that targets devices
   now runs the modules on the controller. Before, Ansible tried to SSH into each CPE and failed.
 - **`ansible_host` is the host of the device's connection request URL.**
@@ -32,8 +33,10 @@ Newest version first.
 ### What to do
 
 1. Upgrade ansible-core to 2.16 or later.
-2. Look at the groups again: `ansible-inventory -i <your>.genieacs.yml --graph`. New `manufacturer_*`,
-   `model_*` and `firmware_*` groups appear. Check that no play targets one of them by accident.
+2. Look at the groups and hosts again: `ansible-inventory -i <your>.genieacs.yml --graph`. Compare the
+   host list of each group a rollout targets with the list from 0.1, so a device that 0.1 dropped does
+   not join a rollout by surprise. New `manufacturer_*`, `model_*` and `firmware_*` groups appear.
+   Check that no play targets one of them by accident.
 3. If you really connect to your CPEs over SSH, add `connection_local: false` to the inventory file.
 4. If a play sets `connection: local` or `delegate_to: localhost` only to work around the SSH problem,
    you can remove it. Keeping it is harmless.

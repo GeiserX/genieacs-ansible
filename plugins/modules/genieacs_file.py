@@ -43,7 +43,10 @@ options:
     choices: [present, absent]
     default: present
   src:
-    description: Path on the Ansible controller of the file to upload. Required when O(state=present).
+    description:
+      - Path of the file to upload, on the host that runs the module. Required when O(state=present).
+      - The file is not copied from the controller. When the file is on the controller, run the task there
+        (C(hosts=localhost), the inventory's local connection, or C(delegate_to=localhost)).
     type: path
   file_type:
     description: TR-069 file type.
@@ -201,6 +204,7 @@ def main():
                             params["product_class"], params["version"])
         except GenieACSError as exc:
             fail(module, exc)
+        after["length"] = len(data)  # what was sent, even if src changed since the size check
     result = dict(changed=changed, file=after)
     if module._diff:
         result["diff"] = dict(before=before, after=after)
