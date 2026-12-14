@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  sanity:
-    name: Lint and ansible-test sanity
+  # The job id is the check name "lint" that the main branch ruleset requires. Keep it.
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
