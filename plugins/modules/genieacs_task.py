@@ -155,9 +155,11 @@ executed:
   description:
     - V(true) when the device ran the task before O(timeout_ms) ran out.
     - V(false) when GenieACS did not confirm that the device ran the task. Usually the task is queued and
-      runs at the next inform, but a task that raised a fault stays queued and does not run until the
-      fault is cleared. Check the device's faults with M(geiserx.genieacs.genieacs_fault) in check mode
-      before you choose what to do. Always V(false) in check mode.
+      runs at the next inform, but a task that raised a fault stays queued and does not run again by
+      itself. Clearing that fault with M(geiserx.genieacs.genieacs_fault) deletes the task. To run it
+      again, use Retry in the GenieACS UI or queue it again with this module. Check the device's faults
+      with M(geiserx.genieacs.genieacs_fault) in check mode before you choose. Always V(false) in check
+      mode.
   type: bool
   returned: always
 """
@@ -193,9 +195,14 @@ def build_task(params: dict) -> dict:
     return task
 
 
+# Fields GenieACS adds to a queued task. Everything else is the task payload.
+SERVER_TASK_FIELDS = frozenset(("_id", "device", "timestamp", "expiry", "fault", "retries"))
+
+
 def same_task(queued: dict, task: dict) -> bool:
-    """A queued task matches when every field we would send has the same value."""
-    return all(key in queued and json_equal(queued[key], value) for key, value in task.items())
+    """A queued task matches when its payload equals the one we would send, in both directions."""
+    payload = {k: v for k, v in queued.items() if k not in SERVER_TASK_FIELDS}
+    return json_equal(payload, task)
 
 
 def main():

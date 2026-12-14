@@ -114,6 +114,9 @@ def test_preset_change_from_true_to_one_is_a_change():
     assert p["precondition"] == '{"X":1}'
     assert json_equal({"a": True}, {"a": True}) and not json_equal({"a": True}, {"a": 1})
     assert json_equal({"a": 1, "b": 2}, {"b": 2, "a": 1})
+    # GenieACS returns 1.0 as 1: the same JSON number.
+    assert json_equal({"args": [1.0]}, {"args": [1]}) and not json_equal([1.5], [1])
+    assert not json_equal({"a": 1}, {"a": 1, "b": None}) and not json_equal("1", 1)
 
 
 def test_preset_manages_channel_when_set():
@@ -149,6 +152,10 @@ def test_same_task():
     spv = {"name": "setParameterValues", "parameterValues": [["X", 1, "xsd:string"]]}
     assert not same_task({"name": "setParameterValues", "parameterValues": [["X", True, "xsd:string"]]}, spv)
     assert same_task(dict(spv, _id="1"), spv)
+    dl = {"name": "download", "file": "fw.bin", "fileType": "1 Firmware Upgrade Image"}
+    # A queued download with a different target is not the same task.
+    assert not same_task(dict(dl, targetFileName="other.bin", _id="1", timestamp="t"), dl)
+    assert same_task(dict(dl, _id="1", device="d", timestamp="t", retries=1, fault={"code": "x"}), dl)
 
 
 def test_tag_plan():

@@ -84,9 +84,21 @@ def fail(module, exc: GenieACSError, **kwargs):
 
 
 def json_equal(a, b) -> bool:
-    """Compare two JSON values as GenieACS stores them: key order does not matter,
-    but types do (``True`` is not ``1``, which plain ``==`` would accept)."""
-    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+    """Compare two JSON values as GenieACS stores them.
+
+    Key order does not matter, and numbers compare by value (GenieACS returns ``1.0``
+    as ``1``). Booleans are never numbers: ``True`` is not ``1``, which plain ``==``
+    would accept.
+    """
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a == b
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(json_equal(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(json_equal(x, y) for x, y in zip(a, b))
+    return type(a) is type(b) and a == b
 
 
 def parse_query(value, option: str = "query") -> dict | None:
