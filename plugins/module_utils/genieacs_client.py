@@ -150,7 +150,8 @@ class GenieACSClient:
                     self._backoff(attempt)
                     continue
                 raise GenieACSConnectionError(
-                    f"{label} failed: cannot reach GenieACS NBI ({reason}). Check acs_url and that port 7557 is reachable."
+                    f"{label} failed: cannot reach GenieACS NBI ({reason}). "
+                    "Check acs_url and that the NBI port (7557 by default) is reachable from the controller."
                 ) from None
         raise AssertionError("unreachable")  # pragma: no cover
 
