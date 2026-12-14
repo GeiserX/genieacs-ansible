@@ -15,7 +15,7 @@ import json
 import ssl
 import time
 from urllib.error import HTTPError
-from urllib.parse import quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit, urlunsplit
 
 from ansible.module_utils.urls import SSLValidationError, open_url
 
@@ -89,7 +89,13 @@ class GenieACSClient:
             raise GenieACSError(
                 f"acs_url must be an http:// or https:// URL with a host, got '{redact_url(base_url or '')}'"
             )
-        self.base_url = base_url.rstrip("/")
+        # Credentials inside acs_url become the defaults for username and password,
+        # and never stay in the URL, so no error message can print them.
+        if parts.username is not None and not username:
+            username = unquote(parts.username)
+        if parts.password is not None and not password:
+            password = unquote(parts.password)
+        self.base_url = redact_url(base_url).rstrip("/")
         self.timeout = timeout
         self.validate_certs = validate_certs
         self.ca_path = ca_path or None
@@ -183,6 +189,7 @@ class GenieACSClient:
             params["projection"] = projection if isinstance(projection, str) else ",".join(projection)
         params["sort"] = json.dumps(sort or {"_id": 1})
         page_size = max(1, int(page_size or DEFAULT_PAGE_SIZE))
+        limit = max(0, int(limit or 0))
         results: list[dict] = []
         while True:
             want = page_size if not limit else min(page_size, limit - len(results))
@@ -225,7 +232,13 @@ class GenieACSClient:
             params["connection_request"] = ""
         status, raw = self.request("POST", f"/devices/{_segment(device_id)}/tasks",
                                    query=params, data=json.dumps(task).encode())
-        body = json.loads(raw) if raw else {}
+        try:
+            body = json.loads(raw) if raw else {}
+        except ValueError:
+            raise GenieACSError(
+                f"POST /devices/{device_id}/tasks: the server did not answer with JSON. "
+                "Is acs_url the NBI (port 7557 by default), not the UI?"
+            ) from None
         return body, status == 200
 
     def list_tasks(self, query: dict | str | None = None) -> list[dict]:

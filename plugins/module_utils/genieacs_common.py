@@ -89,6 +89,8 @@ def parse_query(value, option: str = "query") -> dict | None:
         return None
     if isinstance(value, dict):
         return value
+    if not isinstance(value, str):
+        raise ValueError(f"{option} must be a JSON object or a dict, got {type(value).__name__}")
     try:
         parsed = json.loads(value)
     except ValueError as exc:

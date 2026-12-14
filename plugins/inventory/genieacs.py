@@ -128,6 +128,7 @@ cache_connection: ~/.cache/genieacs-inventory
 cache_timeout: 300
 """
 
+import hashlib
 import re
 
 from ansible.errors import AnsibleParserError
@@ -242,11 +243,12 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
                 display.warning(f"GenieACS device ID '{device_id}' has no usable characters for a hostname. Skipping it.")
                 continue
             if hostname in seen:
+                other = seen[hostname]
+                hostname = f"{hostname}_{hashlib.sha1(device_id.encode('utf-8')).hexdigest()[:8]}"
                 display.warning(
-                    f"GenieACS device ID '{device_id}' sanitizes to hostname '{hostname}' "
-                    f"which collides with device '{seen[hostname]}'. Skipping duplicate."
+                    f"GenieACS device ID '{device_id}' sanitizes to the same hostname as '{other}'. "
+                    f"Using '{hostname}' for it."
                 )
-                continue
             seen[hostname] = device_id
             self.inventory.add_host(hostname, group="genieacs")
 

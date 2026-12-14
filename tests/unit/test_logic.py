@@ -73,7 +73,7 @@ def test_parse_query(value, expected):
     assert parse_query(value) == expected
 
 
-@pytest.mark.parametrize("value", ["not json", "[1,2]", '"str"'])
+@pytest.mark.parametrize("value", ["not json", "[1,2]", '"str"', [1, 2], 123, True])
 def test_parse_query_rejects(value):
     with pytest.raises(ValueError, match="JSON object"):
         parse_query(value)
@@ -143,6 +143,7 @@ def test_tag_plan():
     assert plan(["a", "c"], ["b"], "present", True) == (["b"], ["a", "c"])
     assert plan(["a", "c"], ["c", "z"], "absent", False) == ([], ["c"])
     assert plan(["a"], ["a"], "present", False) == ([], [])
+    assert plan(["a", "b"], ["a", "a"], "absent", False) == ([], ["a"])
 
 
 def test_fault_query():
@@ -150,6 +151,24 @@ def test_fault_query():
         "device": "d", "channel": "task"}
     assert build_query(dict(query='{"code":"cwmp.9002"}', fault_id=None, device_id=None, channel=None)) == {
         "code": "cwmp.9002"}
+
+
+def fault_params(**kw):
+    base = dict(query=None, fault_id=None, device_id=None, channel=None)
+    base.update(kw)
+    return base
+
+
+@pytest.mark.parametrize("kw", [dict(device_id=""), dict(fault_id=""), dict(channel=""), dict(query="")])
+def test_fault_query_refuses_an_empty_filter(kw):
+    # An empty string would match every fault in the fleet.
+    with pytest.raises(ValueError):
+        build_query(fault_params(**kw))
+
+
+@pytest.mark.parametrize("query", [{}, "{}"])
+def test_fault_query_allows_clearing_all_on_purpose(query):
+    assert build_query(fault_params(query=query)) == {}
 
 
 def test_file_describe():

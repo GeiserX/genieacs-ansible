@@ -101,7 +101,7 @@ from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_common i
 def plan(current: list, wanted: list, state: str, purge: bool) -> tuple[list, list]:
     """Return ``(add, remove)`` in a stable order."""
     if state == "absent":
-        return [], [t for t in wanted if t in current]
+        return [], [t for t in dict.fromkeys(wanted) if t in current]
     add = [t for t in dict.fromkeys(wanted) if t not in current]
     remove = [t for t in current if t not in wanted] if purge else []
     return add, remove

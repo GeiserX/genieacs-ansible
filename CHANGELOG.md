@@ -43,6 +43,12 @@ A major release. The upgrade steps are in [UPGRADING.md](UPGRADING.md#100).
 - Errors name the cause and carry the HTTP status: wrong credentials, an unreachable ACS, a TLS failure,
   an unknown device, or a URL that points at the UI instead of the NBI. Passwords never appear in them.
 - Device IDs, names and tags are escaped in every URL, including `/`, `?`, `#` and spaces.
+- Credentials written inside `acs_url` are used for authentication and removed from the URL, so no error
+  message can show them.
+- When two device IDs give the same inventory hostname (for example IDs that differ only by case), the
+  second host gets a short stable suffix. In 0.1 the second device was dropped from the inventory.
+- `genieacs_fault` refuses an empty `device_id`, `fault_id`, `channel` or `query`, which would clear every
+  fault in the fleet. Set `query: {}` to clear every fault on purpose.
 
 ### Tests and CI
 

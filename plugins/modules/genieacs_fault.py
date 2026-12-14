@@ -105,6 +105,9 @@ from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_common i
 
 
 def build_query(params: dict) -> dict:
+    for key in ("fault_id", "device_id", "channel"):
+        if params[key] is not None and not params[key]:
+            raise ValueError(f"{key} is empty, which would clear faults on every device. Give a value or leave it unset.")
     query = dict(parse_query(params["query"]) or {})
     if params["fault_id"]:
         query["_id"] = params["fault_id"]
@@ -112,6 +115,8 @@ def build_query(params: dict) -> dict:
         query["device"] = params["device_id"]
     if params["channel"]:
         query["channel"] = params["channel"]
+    if not query and params["query"] not in ({}, "{}"):
+        raise ValueError("The filter is empty. Set query: {} to clear every fault on purpose.")
     return query
 
 

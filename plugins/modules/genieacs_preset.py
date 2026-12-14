@@ -14,7 +14,8 @@ short_description: Manage GenieACS presets
 description:
   - Create, update or delete presets on a GenieACS instance through the NBI API.
   - A preset matches devices with a precondition and runs configurations (usually provisions) on them.
-  - Options you leave unset are not managed. On update, the module keeps their current value in GenieACS.
+  - The module always manages O(precondition), O(events), O(weight) and the configurations (O(provisions) or O(configurations)). When you leave one unset, its default is written.
+  - O(channel), O(schedule) and fields that the module has no option for are kept as they are in GenieACS when you leave them unset.
 version_added: "0.1.0"
 author:
   - Sergio Fernandez (@GeiserX)

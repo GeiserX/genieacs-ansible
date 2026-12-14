@@ -16,6 +16,8 @@ Newest version first.
 - **The inventory sets `ansible_connection=local` and `ansible_python_interpreter=auto_silent` on the `genieacs` group.** A play that targets devices
   now runs the modules on the controller. Before, Ansible tried to SSH into each CPE and failed.
 - **`ansible_host` is the host of the device's connection request URL.**
+- **Hostname collisions no longer drop a device.** When two device IDs sanitize to the same hostname, the
+  second one gets a short stable suffix, for example `202bc1_bm632w_000100_1a2b3c4d`.
 - **`genieacs_task` checks its options.** `setParameterValues` without `parameter_values`,
   `getParameterValues` without `parameter_names`, `download` without `file_id`, and the object tasks
   without `object_name` now fail before any request. Before, they sent an empty task.

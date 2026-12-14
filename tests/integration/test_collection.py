@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-from mock_nbi import MockNBI
+from mock_nbi import MockNBI, make_device
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAYBOOKS = os.path.join(REPO, "tests", "integration", "playbooks")
@@ -164,6 +164,20 @@ def test_inventory_hosts_groups_and_vars(installed, nbi, tmp_path):
     assert hv["ansible_host"] == "10.0.0.1"
     assert hv["ansible_connection"] == "local"
     assert hv["ansible_python_interpreter"] == "auto_silent"
+
+
+def test_inventory_keeps_devices_whose_hostnames_collide(installed, nbi, tmp_path):
+    # Two real IDs that differ only by case sanitize to the same hostname.
+    twin = make_device("202BC1", "BM632W", "000100")
+    nbi.data["devices"][twin["_id"]] = twin
+    inv = write_inventory(tmp_path, f"acs_url: {nbi.url}\n")
+    res = run(installed, "ansible-inventory", "-i", inv, "--list")
+    assert res.returncode == 0, res.stderr
+    data = unwrap(json.loads(res.stdout))
+    hosts = data["genieacs"]["hosts"]
+    assert len(hosts) == 4
+    ids = sorted(data["_meta"]["hostvars"][h]["genieacs_id"] for h in hosts)
+    assert "202BC1-BM632W-000100" in ids and "202BC1-BM632w-000100" in ids
 
 
 def test_inventory_constructed_features(installed, nbi, tmp_path):

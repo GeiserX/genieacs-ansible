@@ -47,6 +47,13 @@ def test_bad_url_message_never_shows_password():
     assert "s3cret" not in str(err.value)
 
 
+def test_credentials_in_url_are_used_but_never_kept(nbi_auth_url):
+    url = nbi_auth_url.replace("http://", "http://admin:right@")
+    c = client(url)
+    assert "right" not in c.base_url and "admin" not in c.base_url
+    assert len(c.list_devices()) == 3
+
+
 def test_redact_url():
     assert redact_url("http://u:p@h:7557/x") == "http://h:7557/x"
     assert redact_url("http://h:7557") == "http://h:7557"
@@ -97,6 +104,15 @@ def test_task_on_unknown_device_is_not_found(nbi):
     with pytest.raises(GenieACSNotFoundError, match="No such device") as err:
         client(nbi.url).create_task("nope", {"name": "reboot"})
     assert err.value.status == 404
+
+
+@pytest.fixture
+def nbi_auth_url():
+    nbi = MockNBI(username="admin", password="right")
+    try:
+        yield nbi.serve()
+    finally:
+        nbi.stop()
 
 
 def test_auth_error():
@@ -207,6 +223,26 @@ def test_non_json_answer_names_the_likely_cause(monkeypatch):
     monkeypatch.setattr(gc, "open_url", lambda *a, **k: Resp())
     with pytest.raises(GenieACSError, match="not the UI"):
         client("http://acs:3000").list_devices()
+
+
+def test_task_with_non_json_answer_is_a_clear_error(monkeypatch):
+    class Resp:
+        def getcode(self):
+            return 200
+
+        def read(self):
+            return b"<html>GenieACS UI</html>"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(gc, "open_url", lambda *a, **k: Resp())
+    with pytest.raises(GenieACSError, match="not the UI"):
+        client("http://acs:3000").create_task("dev", {"name": "reboot"})
+
+
+def test_negative_limit_means_no_limit(nbi):
+    assert len(client(nbi.url).list_devices(limit=-1)) == 3
 
 
 def test_scripts_presets_files_faults_roundtrip(nbi):

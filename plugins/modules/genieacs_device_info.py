@@ -163,7 +163,12 @@ def main():
     )
     params = module.params
     try:
-        query = {"_id": params["device_id"]} if params["device_id"] else parse_query(params["query"])
+        if params["device_id"] is not None:
+            if not params["device_id"]:
+                raise ValueError("device_id is empty. Leave it unset to read every device.")
+            query = {"_id": params["device_id"]}
+        else:
+            query = parse_query(params["query"])
     except ValueError as exc:
         module.fail_json(msg=str(exc))
 
