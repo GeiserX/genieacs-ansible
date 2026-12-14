@@ -1,1 +1,12 @@
-requires_ansible: ">=2.14.0"
+---
+requires_ansible: ">=2.16.0"
+action_groups:
+  genieacs:
+    - genieacs_device_info
+    - genieacs_fault
+    - genieacs_file
+    - genieacs_preset
+    - genieacs_provision
+    - genieacs_tag
+    - genieacs_task
+    - genieacs_virtual_parameter

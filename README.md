@@ -12,16 +12,23 @@
   <a href="https://owndata.club/projects/genieacs/"><img src="https://owndata.club/assets/badge/member.svg" alt="Member of OwnDataClub"/></a>
 </p>
 
-<p align="center"><strong>Ansible Galaxy collection for managing GenieACS TR-069 ACS instances — dynamic inventory, device tasks, and configuration-as-code for presets and provisions.</strong></p>
+<p align="center"><strong>Ansible Galaxy collection for GenieACS TR-069 ACS: keep presets, provisions and device operations as reviewed, version-controlled code.</strong></p>
 
 ## Features
 
-- `geiserx.genieacs.genieacs` dynamic inventory: pulls CPE devices and groups them by manufacturer, model, firmware and tags.
-- `geiserx.genieacs.genieacs_task`: create tasks on devices (reboot, firmware push, get/set parameters).
-- `geiserx.genieacs.genieacs_preset`: create, read, update and delete presets (filter + provision mappings).
-- `geiserx.genieacs.genieacs_provision`: create, read, update and delete provision scripts.
-- Reads `ACS_URL`, `ACS_USER` and `ACS_PASS` from the environment.
-- No third-party Python dependencies: HTTP goes through Ansible's own `open_url`.
+- **Dynamic inventory** (`geiserx.genieacs.genieacs`): every CPE becomes a host, grouped by manufacturer, model, firmware and tags. It supports `compose`, `groups`, `keyed_groups` and inventory caching.
+- **Configuration as code**, with `--check` and `--diff` on every module:
+  - `genieacs_preset`: presets (precondition, events, provisions, weight, channel, schedule).
+  - `genieacs_provision`: provision scripts.
+  - `genieacs_virtual_parameter`: virtual parameter scripts.
+  - `genieacs_file`: firmware and configuration files.
+- **Device operations**:
+  - `genieacs_task`: reboot, factory reset, firmware download, get and set parameters, add, delete and refresh objects. It reports whether the device ran the task or queued it.
+  - `genieacs_tag`: add or remove device tags, for rollout groups.
+  - `genieacs_fault`: list and clear faults.
+  - `genieacs_device_info`: read devices and any parameter.
+- **Safe by default**: TLS verification with a custom CA, timeouts, retries only for idempotent calls, passwords never logged, clear errors for bad credentials and an unreachable ACS.
+- **No third-party Python dependencies**: HTTP goes through Ansible's own `open_url`.
 
 ## Quick start
 
@@ -31,13 +38,15 @@ printf 'plugin: geiserx.genieacs.genieacs\nacs_url: http://genieacs:7557\n' > ge
 ansible-inventory -i genieacs.yml --graph
 ```
 
-Requires Ansible >= 2.14. The inventory file name must end in `genieacs.yml` or `genieacs.yaml`. Install from source and the full option list: [Getting started](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/getting-started.md).
+Requires ansible-core 2.16 or later. The inventory file name must end in `genieacs.yml` or `genieacs.yaml`. To set the ACS URL once for every module, use `module_defaults` with the `group/geiserx.genieacs.genieacs` action group, as shown in [Usage](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/usage.md).
 
 ## Documentation
 
-- [Getting started](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/getting-started.md): Galaxy, from source, requirements, first run
-- [Configuration](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/configuration.md): inventory file options, authentication, protecting the NBI API
-- [Usage](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/usage.md): dynamic inventory host variables and filtering, device tasks, presets and provisions as code
+- [Getting started](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/getting-started.md): install, first inventory, first playbook
+- [Configuration](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/configuration.md): connection options, TLS, authentication, inventory options
+- [Usage](https://github.com/GeiserX/genieacs-ansible/blob/main/docs/usage.md): every module, change review with `--check --diff`, rollback, fleet rollouts
+- [Upgrading](https://github.com/GeiserX/genieacs-ansible/blob/main/UPGRADING.md): what changed in 1.0.0 and how to adapt
+- [Changelog](https://github.com/GeiserX/genieacs-ansible/blob/main/CHANGELOG.md)
 
 ## Related projects
 

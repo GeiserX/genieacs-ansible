@@ -6,8 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  lint:
+  sanity:
+    name: Lint and ansible-test sanity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -15,15 +23,36 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install ansible-core flake8
-      - run: flake8 plugins/ --max-line-length 120 --ignore E501,W503,E402
-      - run: ansible-galaxy collection build --force
-      - run: ansible-galaxy collection install geiserx-genieacs-*.tar.gz
-      - run: |
-          ansible-doc -t inventory geiserx.genieacs.genieacs > /dev/null
-          ansible-doc geiserx.genieacs.genieacs_task > /dev/null
-          ansible-doc geiserx.genieacs.genieacs_preset > /dev/null
-          ansible-doc geiserx.genieacs.genieacs_provision > /dev/null
-      - name: Run ansible-test sanity
+      - run: flake8 plugins/ tests/ --max-line-length 120 --ignore E501,W503,E402
+      - name: Build and install the collection the way users get it
         run: |
-          cd ~/.ansible/collections/ansible_collections/geiserx/genieacs
-          ansible-test sanity --test validate-modules --test replace-urlopen --python 3.12
+          ansible-galaxy collection build --force
+          ansible-galaxy collection install geiserx-genieacs-*.tar.gz
+      - name: Run every ansible-test sanity test
+        run: |
+          dest=~/.ansible/collections/ansible_collections/geiserx/genieacs
+          cp -r tests "$dest/"
+          cd "$dest"
+          ansible-test sanity --python 3.12 --requirements
+
+  test:
+    name: pytest (ansible-core ${{ matrix.ansible }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported (meta/runtime.yml) and newest.
+          - ansible: "2.16"
+            python: "3.12"
+          - ansible: "2.21"
+            python: "3.13"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install "ansible-core==${{ matrix.ansible }}.*" pytest pyyaml
+      # Unit tests, then the built tarball driven by ansible-playbook and
+      # ansible-inventory against the in-repo mock NBI.
+      - run: python -m pytest -q tests

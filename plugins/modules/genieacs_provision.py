@@ -12,40 +12,45 @@ DOCUMENTATION = r"""
 module: genieacs_provision
 short_description: Manage GenieACS provision scripts
 description:
-  - Create, update, or delete provision scripts on a GenieACS instance.
+  - Create, update or delete provision scripts on a GenieACS instance.
+  - GenieACS checks the JavaScript syntax on upload. A script with a syntax error fails the task
+    with the error GenieACS reports.
 version_added: "0.1.0"
 author:
   - Sergio Fernandez (@GeiserX)
+extends_documentation_fragment:
+  - geiserx.genieacs.genieacs
+  - ansible.builtin.action_common_attributes
+attributes:
+  check_mode:
+    support: full
+  diff_mode:
+    support: full
+  platform:
+    support: full
+    platforms: all
+    details: Runs wherever the module runs, usually the controller, and talks to the NBI over HTTP.
 options:
-  acs_url:
-    description: GenieACS NBI API URL.
-    required: true
-    type: str
-  acs_username:
-    description: Basic-auth username.
-    type: str
-    default: ""
-  acs_password:
-    description: Basic-auth password.
-    type: str
-    default: ""
   name:
-    description: Provision script name.
+    description: Provision name.
     required: true
     type: str
   state:
-    description: Whether the provision should exist or not.
+    description: Whether the provision should exist.
     type: str
     choices: [present, absent]
     default: present
   script:
-    description: JavaScript provision script content.
+    description:
+      - JavaScript provision script.
+      - One of O(script) or O(script_file) is required when O(state=present).
     type: str
-    default: ""
   script_file:
-    description: Path to a file containing the provision script.
+    description: Path on the Ansible controller to a file holding the provision script.
     type: path
-    default: ""
+seealso:
+  - module: geiserx.genieacs.genieacs_preset
+  - module: geiserx.genieacs.genieacs_virtual_parameter
 """
 
 EXAMPLES = r"""
@@ -54,15 +59,21 @@ EXAMPLES = r"""
     acs_url: http://genieacs:7557
     name: set_inform_interval
     script: |
-      const now = Date.now();
+      const interval = args[0] || "3600";
       declare("InternetGatewayDevice.ManagementServer.PeriodicInformInterval",
-              {value: now}, {value: [args[0] || "3600", "xsd:unsignedInt"]});
+              {value: 1}, {value: [interval, "xsd:unsignedInt"]});
 
-- name: Upload from file
+- name: Upload from a file kept in git
   geiserx.genieacs.genieacs_provision:
     acs_url: http://genieacs:7557
     name: my_provision
     script_file: provisions/my_provision.js
+
+- name: Delete a provision
+  geiserx.genieacs.genieacs_provision:
+    acs_url: http://genieacs:7557
+    name: old_provision
+    state: absent
 """
 
 RETURN = r"""
@@ -70,82 +81,14 @@ name:
   description: The provision name.
   type: str
   returned: always
+  sample: set_inform_interval
 """
 
-from ansible.module_utils.basic import AnsibleModule, env_fallback
-
-try:
-    from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_client import (
-        GenieACSClient,
-        GenieACSError,
-    )
-except ImportError:
-    from ..module_utils.genieacs_client import GenieACSClient, GenieACSError
+from ansible_collections.geiserx.genieacs.plugins.module_utils.genieacs_script import run_script_module
 
 
 def main():
-    module = AnsibleModule(
-        argument_spec=dict(
-            acs_url=dict(type="str", required=True, fallback=(env_fallback, ["ACS_URL"])),
-            acs_username=dict(type="str", default="", fallback=(env_fallback, ["ACS_USER"])),
-            acs_password=dict(type="str", default="", no_log=True, fallback=(env_fallback, ["ACS_PASS"])),
-            name=dict(type="str", required=True),
-            state=dict(type="str", default="present", choices=["present", "absent"]),
-            script=dict(type="str", default=""),
-            script_file=dict(type="path", default=""),
-        ),
-        mutually_exclusive=[("script", "script_file")],
-        supports_check_mode=True,
-    )
-
-    client = GenieACSClient(
-        module.params["acs_url"],
-        module.params["acs_username"],
-        module.params["acs_password"],
-    )
-
-    name = module.params["name"]
-    state = module.params["state"]
-
-    try:
-        existing = {p["_id"]: p.get("script", "") for p in client.list_provisions()}
-    except GenieACSError as exc:
-        module.fail_json(msg=str(exc))
-
-    exists = name in existing
-
-    if state == "absent":
-        if not exists:
-            module.exit_json(changed=False)
-        if module.check_mode:
-            module.exit_json(changed=True)
-        try:
-            client.delete_provision(name)
-        except GenieACSError as exc:
-            module.fail_json(msg=str(exc))
-        module.exit_json(changed=True, name=name)
-
-    # state == present
-    script = module.params["script"]
-    if module.params["script_file"]:
-        with open(module.params["script_file"]) as fh:
-            script = fh.read()
-
-    if not script:
-        module.fail_json(msg="Either 'script' or 'script_file' is required when state=present")
-
-    if exists and existing[name] == script:
-        module.exit_json(changed=False, name=name)
-
-    if module.check_mode:
-        module.exit_json(changed=True)
-
-    try:
-        client.put_provision(name, script)
-    except GenieACSError as exc:
-        module.fail_json(msg=str(exc))
-
-    module.exit_json(changed=True, name=name)
+    run_script_module("provisions")
 
 
 if __name__ == "__main__":
